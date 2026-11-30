@@ -167,8 +167,11 @@
 
           emulator -avd "$avd_name" \
             -no-snapshot \
+            -no-window \
             -no-audio \
             -no-boot-anim \
+            -no-metrics \
+            -crash-report-mode disabled \
             -gpu swiftshader_indirect \
             "''${accel_args[@]}" \
             >/tmp/nimo-emulator.log 2>&1 &
