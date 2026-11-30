@@ -29,6 +29,8 @@ MENTRAOS_MOBILE=/path/to/MentraOS/mobile nix run .#run-nimo-app
 | `nix run .#create-avd` | Create the default AVD: `nimo_api36` |
 | `nix run .#start-emulator` | Start the AVD and wait for `sys.boot_completed` |
 | `nix run .#run-nimo-app` | Run `bun install` and `bun android` in `MENTRAOS_MOBILE` |
+| `nix run .#ensure-mentraos` | Fetch MentraOS, check out the patch base, and apply `patches/nimo-simulated-glasses.patch` |
+| `nix run .#build-test-nimo` | Run the NIMO SDK unit test and build the x86_64 example APK |
 
 `nix develop` is still available for interactive Android, Gradle, or Node
 tooling.
@@ -39,7 +41,11 @@ tooling.
 |----------|---------|-------------|
 | `AVD_NAME` | `nimo_api36` | AVD name |
 | `MENTRAOS_MOBILE` | `~/w/MentraOS/mobile` | NIMO app directory |
+| `MENTRAOS_DIR` | `./MentraOS` | MentraOS checkout used by `ensure-mentraos` and `build-test-nimo` |
+| `MENTRAOS_BRANCH` | `scriptable-simulated-glasses` | Fork branch containing the NIMO patch |
+| `MENTRAOS_REMOTE` | `https://github.com/plitenh/MentraOS.git` | MentraOS remote used when cloning |
 | `MAPBOX_DOWNLOADS_TOKEN` | empty | Required when Mapbox dependencies need authentication |
+| `GSTREAMER_ROOT_ANDROID` | `examples/bluetooth/android/.gstreamer/Android.sdk` | Reuse an existing GStreamer Android SDK instead of downloading it |
 | `ANDROID_SDK_ROOT` | `.android-sdk` | Writable SDK root directory |
 
 ## Notes

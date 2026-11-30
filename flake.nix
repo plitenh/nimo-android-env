@@ -29,6 +29,7 @@
       emulator = androidComposition.emulator;
       systemImages = androidComposition.system-images;
       androidHome = "${androidSdk}/libexec/android-sdk";
+      nimoPatch = ./patches/nimo-simulated-glasses.patch;
 
       graphicsLibs = [
         pkgs.libGL
@@ -93,6 +94,79 @@
           fi
 
           printf '%s\n' "$ANDROID_SDK_ROOT"
+        '';
+      };
+
+      ensureMentraos = pkgs.writeShellApplication {
+        name = "nimo-ensure-mentraos";
+        runtimeInputs = [
+          pkgs.git
+          pkgs.coreutils
+          pkgs.which
+        ];
+        text = ''
+          set -euo pipefail
+
+          repo_dir="''${MENTRAOS_DIR:-$PWD/MentraOS}"
+          branch="''${MENTRAOS_BRANCH:-scriptable-simulated-glasses}"
+          remote="''${MENTRAOS_REMOTE:-https://github.com/plitenh/MentraOS.git}"
+          patch_file="${nimoPatch}"
+
+          if ! git -C "$repo_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            git clone --depth=2 --branch "$branch" "$remote" "$repo_dir"
+          fi
+
+          git -C "$repo_dir" fetch --depth=2 "$remote" "$branch" >&2
+          git -C "$repo_dir" checkout --detach "FETCH_HEAD~1" >&2
+
+          if git -C "$repo_dir" apply --reverse --check "$patch_file" >/dev/null 2>&1; then
+            echo "NIMO patch already applied" >&2
+          else
+            git -C "$repo_dir" apply "$patch_file"
+            echo "Applied NIMO patch: $patch_file" >&2
+          fi
+
+          printf '%s\n' "$repo_dir"
+        '';
+      };
+
+      buildTestNimo = pkgs.writeShellApplication {
+        name = "nimo-build-test-nimo";
+        runtimeInputs = [
+          ensureMentraos
+          ensureSdk
+          pkgs.jdk17
+          pkgs.gradle
+          pkgs.git
+          pkgs.which
+          pkgs.coreutils
+          pkgs.gnumake
+          pkgs.gcc
+          pkgs.pkg-config
+          pkgs.binutils
+          pkgs.gnutar
+          pkgs.unzip
+          pkgs.python3
+        ];
+        text = ''
+          set -euo pipefail
+
+          export JAVA_HOME="${pkgs.jdk17.home}"
+
+          repo_dir="$(nimo-ensure-mentraos)"
+          sdk_root="$(nimo-ensure-sdk)"
+
+          export ANDROID_HOME="$sdk_root"
+          export ANDROID_SDK_ROOT="$sdk_root"
+
+          cd "$repo_dir/mobile/modules/bluetooth-sdk/android"
+          gradle --no-daemon testDebugUnitTest \
+            --tests "com.mentra.bluetoothsdk.sgcs.SimulatedGlassesScriptingTest"
+
+          cd "$repo_dir/examples/bluetooth/android"
+          ./gradlew :app:assembleDebug -PexampleAbi=x86_64
+
+          echo "NIMO APK: $repo_dir/examples/bluetooth/android/app/build/outputs/apk/debug/app-debug.apk"
         '';
       };
 
@@ -282,6 +356,8 @@
         create-avd = mkApp "nimo-create-avd" createAvd;
         start-emulator = mkApp "nimo-start-emulator" startEmulator;
         run-nimo-app = mkApp "nimo-run-nimo-app" runNimoApp;
+        ensure-mentraos = mkApp "nimo-ensure-mentraos" ensureMentraos;
+        build-test-nimo = mkApp "nimo-build-test-nimo" buildTestNimo;
         check = mkApp "nimo-check" check;
       };
 
