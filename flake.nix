@@ -75,6 +75,7 @@
 
           chmod -R u+w "$ANDROID_SDK_ROOT"
 
+          set +o pipefail
           yes | sdkmanager --sdk_root="$ANDROID_SDK_ROOT" \
             "platform-tools" \
             "platforms;android-36" \
@@ -85,6 +86,11 @@
             "cmake;4.1.2" \
             "emulator" \
             "system-images;android-36;google_apis;x86_64" >/dev/null
+          sdk_status=$?
+          set -o pipefail
+          if [ "$sdk_status" -ne 0 ]; then
+            exit "$sdk_status"
+          fi
 
           printf '%s\n' "$ANDROID_SDK_ROOT"
         '';
@@ -139,6 +145,7 @@
 
           export JAVA_HOME="${pkgs.jdk17.home}"
           export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath graphicsLibs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export QT_QPA_PLATFORM=offscreen
 
           sdk_root="$(nimo-ensure-sdk)"
           avd_name="''${AVD_NAME:-$(cat "$PWD/.avd-name" 2>/dev/null || echo nimo_api36)}"
@@ -147,9 +154,15 @@
           export ANDROID_SDK_ROOT="$sdk_root"
           export ANDROID_AVD_HOME="$PWD/.android/avd"
 
-          if adb devices | awk 'NR > 1 && $2 == "device" { found = 1 } END { exit !found }'; then
+          if adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" { found = 1 } END { exit !found }'; then
             echo "Emulator already connected"
             exit 0
+          fi
+
+          accel_args=()
+          if [ ! -e /dev/kvm ] || [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            accel_args+=("-accel" "off")
+            export ANDROID_I_WANT_MY_TCG=yes
           fi
 
           emulator -avd "$avd_name" \
@@ -157,12 +170,38 @@
             -no-audio \
             -no-boot-anim \
             -gpu swiftshader_indirect \
+            "''${accel_args[@]}" \
             >/tmp/nimo-emulator.log 2>&1 &
 
           echo $! > "$PWD/.emulator-pid"
 
-          adb wait-for-device
-          until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+          emulator_pid=$!
+          echo "$emulator_pid" > "$PWD/.emulator-pid"
+
+          serial=""
+          for _ in $(seq 1 120); do
+            serial="$(adb devices | awk '$1 ~ /^emulator-/ { print $1; exit }')"
+            if [ -n "$serial" ]; then
+              break
+            fi
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Emulator process exited" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+          if [ -z "$serial" ]; then
+            echo "Emulator did not appear in adb" >&2
+            exit 1
+          fi
+
+          adb -s "$serial" wait-for-device
+          until [ "$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Emulator process exited before boot completed" >&2
+              exit 1
+            fi
             sleep 2
           done
 

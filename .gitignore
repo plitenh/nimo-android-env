@@ -1,4 +1,6 @@
 .android-sdk/
 .android/
+.avd-name
+.emulator-pid
 result
 *.log
