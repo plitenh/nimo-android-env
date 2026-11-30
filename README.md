@@ -9,48 +9,29 @@ libraries.
 
 ```bash
 cd ~/w/nimo-android-env
-nix develop
+nix run .#create-avd
+nix run .#start-emulator
+nix run .#run-nimo-app
 ```
 
-Once inside the shell, prepare the writable SDK and AVD:
+If the NIMO app is not at `~/w/MentraOS/mobile`, set `MENTRAOS_MOBILE`:
 
 ```bash
-scripts/create-avd.sh
+MENTRAOS_MOBILE=/path/to/MentraOS/mobile nix run .#run-nimo-app
 ```
 
-Then run the NIMO app:
+## Nix commands
 
-```bash
-MENTRAOS_MOBILE=/path/to/MentraOS/mobile scripts/run-nimo-app.sh
-```
+| Command | Description |
+|---------|-------------|
+| `nix run` or `nix run .#check` | Evaluate the flake without building |
+| `nix run .#ensure-sdk` | Prepare the writable Android SDK in `.android-sdk/` |
+| `nix run .#create-avd` | Create the default AVD: `nimo_api36` |
+| `nix run .#start-emulator` | Start the AVD and wait for `sys.boot_completed` |
+| `nix run .#run-nimo-app` | Run `bun install` and `bun android` in `MENTRAOS_MOBILE` |
 
-If the repository is located at `~/w/MentraOS/mobile`, you can run it directly:
-
-```bash
-scripts/run-nimo-app.sh
-```
-
-## Scripts
-
-- `scripts/ensure-android-sdk.sh`
-  - Copies the read-only Nix SDK to `.android-sdk/`
-  - Installs the platform, build-tools, NDK, CMake, emulator, and system image
-    required by the project
-  - Prints the writable `ANDROID_SDK_ROOT`
-
-- `scripts/create-avd.sh`
-  - Creates the default AVD: `nimo_api36`
-  - The name can be overridden with `AVD_NAME`
-
-- `scripts/start-emulator.sh`
-  - Starts the existing AVD and waits for `sys.boot_completed`
-  - Uses software rendering when KVM is unavailable
-  - Writes logs to `/tmp/nimo-emulator.log`
-
-- `scripts/run-nimo-app.sh`
-  - Enters `MENTRAOS_MOBILE`
-  - Runs `bun install` and `bun android`
-  - Allows extra environment variables required by Android/Gradle builds
+`nix develop` is still available for interactive Android, Gradle, or Node
+tooling.
 
 ## Environment variables
 
@@ -63,8 +44,8 @@ scripts/run-nimo-app.sh
 
 ## Notes
 
-- The Nix Android SDK is read-only by default, so the scripts copy it to the
-  repository-local `.android-sdk/` directory.
+- The Nix Android SDK is read-only by default, so `nimo-ensure-sdk` copies it
+  to the repository-local `.android-sdk/` directory.
 - The first run downloads NDK 27.1.12297006 and the Android 36 system image,
   which can take a while.
 - The Android emulator uses `/dev/kvm` when available. Without KVM it falls
